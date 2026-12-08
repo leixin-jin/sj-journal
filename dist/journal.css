@@ -2062,3 +2062,8 @@ textarea:focus-visible {
     font-size: 9px !important;
   }
 }
+
+.button.delete-trade {
+  margin-right: auto;
+  color: var(--red);
+}

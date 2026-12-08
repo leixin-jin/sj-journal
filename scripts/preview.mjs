@@ -23,7 +23,7 @@ createServer(async (req, res) => {
       res.writeHead(400).end();
       return;
     }
-    const data = await calendarPayload(month);
+    const data = await calendarPayload(month, process.env.FRED_API_KEY);
     res.writeHead(data.sources.some((source) => source.ok) ? 200 : 502, {
       "content-type": "application/json",
     });

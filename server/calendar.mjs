@@ -103,12 +103,14 @@ export function parseBEA(ics, month) {
   return events;
 }
 
+// The last two fields serve the API, which gives dates only: the agency's name for the release
+// and its usual New York release time.
 const fredReleases = [
-  [50, "非农就业报告 · NFP", "high"],
-  [10, "消费者物价指数 · CPI", "high"],
-  [46, "生产者物价指数 · PPI", "high"],
-  [192, "职位空缺报告 · JOLTS", "medium"],
-  [180, "初请失业金人数", "medium"],
+  [50, "非农就业报告 · NFP", "high", "Employment Situation", "08:30"],
+  [10, "消费者物价指数 · CPI", "high", "Consumer Price Index", "08:30"],
+  [46, "生产者物价指数 · PPI", "high", "Producer Price Index", "08:30"],
+  [192, "职位空缺报告 · JOLTS", "medium", "Job Openings and Labor Turnover Survey", "10:00"],
+  [180, "初请失业金人数", "medium", "Unemployment Insurance Weekly Claims Report", "08:30"],
 ];
 function fredUrl(id, month) {
   return `https://fred.stlouisfed.org/releases/calendar?rid=${id}&y=${month.slice(0, 4)}&m=${Number(month.slice(5))}`;
@@ -156,6 +158,36 @@ export function parseFRED(html, month, [id, label, impact]) {
       );
   }
   return events;
+}
+
+export function parseFREDDates(json, month, [id, label, impact, name, time]) {
+  const { release_dates: dates } = JSON.parse(json);
+  if (!Array.isArray(dates)) throw new Error("Invalid FRED API response");
+  return dates
+    .filter(({ date }) => date.startsWith(month))
+    .map(({ date }) =>
+      makeEvent("fred", date, time, name, label, impact, fredUrl(id, month)),
+    );
+}
+
+// FRED's web pages refuse requests from Cloudflare, so a deployment uses the official API.
+function fredRequest(release, month, key) {
+  const [id] = release;
+  if (!key)
+    return [`fred-${id}`, fredUrl(id, month), (body) => parseFRED(body, month, release)];
+  const query = new URLSearchParams({
+    release_id: id,
+    api_key: key,
+    file_type: "json",
+    include_release_dates_with_no_data: "true", // without it future dates are missing
+    sort_order: "desc",
+    limit: "1000",
+  });
+  return [
+    `fred-${id}`,
+    `https://api.stlouisfed.org/fred/release/dates?${query}`,
+    (body) => parseFREDDates(body, month, release),
+  ];
 }
 
 export function parseFed(html, month, url) {
@@ -228,7 +260,7 @@ export function parseCensus(html, month, url) {
 }
 
 const calendarCache = new Map();
-export async function calendarPayload(month) {
+export async function calendarPayload(month, fredKey) {
   const prior = calendarCache.get(month);
   if (prior && Date.now() - Date.parse(prior.fetchedAt) < 600_000) return prior;
   const [year, number] = month.split("-");
@@ -238,11 +270,7 @@ export async function calendarPayload(month) {
     ["bea", beaFeed, parseBEA],
     ["fed", fedUrl, parseFed],
     ["census", censusUrl, parseCensus],
-    ...fredReleases.map((release) => [
-      `fred-${release[0]}`,
-      fredUrl(release[0], month),
-      (body) => parseFRED(body, month, release),
-    ]),
+    ...fredReleases.map((release) => fredRequest(release, month, fredKey)),
   ];
   const results = await Promise.allSettled(
     requests.map(async ([, url, parse]) =>

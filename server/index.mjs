@@ -1,6 +1,7 @@
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const { pathname, searchParams } = new URL(request.url);
+    if (pathname === "/api/ledger") return ledgerResponse(request, env);
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response("Method not allowed", {
         status: 405,
@@ -15,7 +16,7 @@ export default {
           { status: 400 },
         );
       }
-      const payload = await calendarPayload(month);
+      const payload = await calendarPayload(month, env.FRED_API_KEY);
       const count = payload.sources.filter((source) => source.ok).length;
       return Response.json(payload, {
         status: count ? 200 : 502,

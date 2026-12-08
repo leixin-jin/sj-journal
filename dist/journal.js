@@ -1,3 +1,4 @@
+import { same, startSync } from "./sync.js";
 import { syncSelects } from "./select-ui.js";
 import { evaluateAccount, ruleTemplates } from "./prop-rules.js";
 import { openRuleLibrary } from "./rule-library.js";
@@ -308,9 +309,11 @@ function setTheme(dark) {
         : "M20 15.5A9 9 0 0 1 8.5 4 9 9 0 1 0 20 15.5Z",
     );
 }
+let syncSoon = () => {};
 const save = (next) => {
   localStorage.setItem(STORAGE, JSON.stringify(next));
   data = next;
+  syncSoon();
 };
 function toast(message) {
   $("toast").textContent = message;
@@ -1509,13 +1512,32 @@ function showTrade(id) {
     ["出场价", r.exit],
   ];
   $("trade-detail").innerHTML =
-    `<form id="note-form"><div class="dialog-head"><h2 id="trade-title">${esc(r.signal)}</h2>${closeDetail}</div>${inspectedMetric ? '<button class="text-button drawer-back" data-metric-back type="button">← 返回指标明细</button>' : ""}<div class="drawer-overview"><span class="subtext">${esc(r.instrument)} · ${directions[r.side]} · ${r.quantity} 手</span><div class="drawer-pnl number ${sign(cents(r.net ?? r.gross))}">${signed(cents(r.net ?? r.gross))}</div><span class="subtext">${r.net == null ? "毛盈亏 · 费用待核实" : "净盈亏"}</span></div><div class="detail-grid">${fields.map(([k, v]) => `<div><small>${k}</small>${esc(v ?? "—")}</div>`).join("")}</div><label>复盘备注<textarea name="note" maxlength="2000">${esc(r.note)}</textarea></label><p class="field-error" role="alert" id="note-error"></p><div class="dialog-actions"><button class="button primary" type="submit">保存备注</button></div></form>`;
+    `<form id="note-form"><div class="dialog-head"><h2 id="trade-title">${esc(r.signal)}</h2>${closeDetail}</div>${inspectedMetric ? '<button class="text-button drawer-back" data-metric-back type="button">← 返回指标明细</button>' : ""}<div class="drawer-overview"><span class="subtext">${esc(r.instrument)} · ${directions[r.side]} · ${r.quantity} 手</span><div class="drawer-pnl number ${sign(cents(r.net ?? r.gross))}">${signed(cents(r.net ?? r.gross))}</div><span class="subtext">${r.net == null ? "毛盈亏 · 费用待核实" : "净盈亏"}</span></div><div class="detail-grid">${fields.map(([k, v]) => `<div><small>${k}</small>${esc(v ?? "—")}</div>`).join("")}</div><label>复盘备注<textarea name="note" maxlength="2000">${esc(r.note)}</textarea></label><p class="field-error" role="alert" id="note-error"></p><div class="dialog-actions"><button class="button secondary delete-trade" type="button" data-delete-trade>删除这笔</button><button class="button primary" type="submit">保存备注</button></div></form>`;
   const releases = document.createElement("div");
   releases.id = "drawer-macro";
   releases.dataset.date = r.date;
   $("note-form").querySelector("label").before(releases);
   renderDayReleases(releases, r.date);
   void loadCalendar(r.date.slice(0, 7));
+  // two clicks, so a stray tap on a phone cannot remove a record
+  $("note-form")
+    .querySelector("[data-delete-trade]")
+    .addEventListener("click", (e) => {
+      const button = e.currentTarget;
+      if (!button.dataset.armed) {
+        button.dataset.armed = "1";
+        button.textContent = "再点一次确认删除";
+        return;
+      }
+      try {
+        save({ ...data, trades: data.trades.filter((t) => t.id !== id) });
+        $("trade-dialog").close();
+        commit();
+        toast("交易已删除");
+      } catch {
+        $("note-error").textContent = "未能删除，请检查浏览器存储。";
+      }
+    });
   $("note-form").addEventListener("submit", (e) => {
     e.preventDefault();
     try {
@@ -2085,3 +2107,24 @@ document.querySelectorAll("[data-view]").forEach((link) => {
 });
 bindHelp($("content"));
 commit();
+if (!demoMode) {
+  syncSoon = startSync({
+    storageKey: STORAGE,
+    apply(next) {
+      localStorage.setItem(STORAGE, JSON.stringify(next));
+      if (same(next, data)) return;
+      data = next;
+      selectedDay ??= data.trades.map((r) => r.date).sort().at(-1) ?? null;
+      if (selectedDay) month = selectedDay.slice(0, 7);
+      commit();
+    },
+    notify: toast,
+    button: $("sync-status"),
+  });
+  // another tab of this browser saved: never keep working on an older ledger
+  window.addEventListener("storage", (e) => {
+    if (e.key !== STORAGE || !e.newValue) return;
+    data = JSON.parse(e.newValue);
+    commit();
+  });
+}

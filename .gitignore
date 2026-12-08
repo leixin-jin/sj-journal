@@ -8,3 +8,5 @@ node_modules/
 data/
 .openai/local/
 dist/server/
+.wrangler/
+.dev.vars

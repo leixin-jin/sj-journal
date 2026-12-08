@@ -30,6 +30,7 @@ const assets = Object.fromEntries(
 const filesToCombine = [
   "server/calendar.mjs",
   "server/rule-documents.mjs",
+  "server/sync.mjs",
   "server/index.mjs",
 ];
 const source = await Promise.all(

@@ -1,0 +1,17 @@
+{
+  "name": "sj-journal",
+  "main": "dist/server/index.js",
+  "compatibility_date": "2026-12-01",
+  "preview_urls": false,
+  "keep_vars": true,
+  "build": {
+    "command": "node scripts/build-worker.mjs"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "sj-journal",
+      "database_id": "6d01dad7-fc01-4967-8192-2e5d8ee0c1f1"
+    }
+  ]
+}
